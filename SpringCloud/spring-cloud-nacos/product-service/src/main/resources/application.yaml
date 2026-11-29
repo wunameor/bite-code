@@ -15,9 +15,10 @@ spring:
         # 本地学习已关闭 Nacos 鉴权，不需要用户名密码
         # 本机多网卡时显式指定注册 IP，避免注册到虚拟网卡
         ip: 127.0.0.1
-        cluster-name: HZ
+#        cluster-name: HZ
         ephemeral: true
-#        ephemeral: false # 非临时实例
+        namespace: 6f21f187-db91-46c2-9081-de330edb0b3d
+      #        ephemeral: false # 非临时实例
       config:
         server-addr: 127.0.0.1:8848
         file-extension: yaml
