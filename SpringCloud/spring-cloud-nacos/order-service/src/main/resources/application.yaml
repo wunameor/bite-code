@@ -16,10 +16,11 @@ spring:
         # 本机多网卡时显式指定注册 IP，避免注册到虚拟网卡
         ip: 127.0.0.1
 #        cluster-name: HZ
-        namespace: 6f21f187-db91-46c2-9081-de330edb0b3d
+#        namespace: 6f21f187-db91-46c2-9081-de330edb0b3d
       config:
         server-addr: 127.0.0.1:8848
         file-extension: yaml
+#        namespace: 6f21f187-db91-46c2-9081-de330edb0b3d
     loadbalancer:
       nacos:
         enabled: true
