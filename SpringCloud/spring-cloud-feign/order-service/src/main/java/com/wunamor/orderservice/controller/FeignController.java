@@ -1,7 +1,8 @@
 package com.wunamor.orderservice.controller;
 
 
-import com.wunamor.orderservice.domain.ProductDTO;
+import com.wunamor.common.domain.ProductDTO;
+import com.wunamor.orderservice.api.ProductApi;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.cloud.openfeign.SpringQueryMap;
 import org.springframework.web.bind.annotation.RequestBody;

@@ -1,7 +1,7 @@
-package com.wunamor.orderservice.controller;
+package com.wunamor.productapi.api;
 
 
-import com.wunamor.orderservice.domain.ProductDTO;
+import com.wunamor.productapi.domain.ProductDTO;
 import org.springframework.cloud.openfeign.FeignClient;
 import org.springframework.cloud.openfeign.SpringQueryMap;
 import org.springframework.web.bind.annotation.*;

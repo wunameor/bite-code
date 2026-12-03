@@ -1,8 +1,9 @@
 package com.wunamor.orderservice.controller;
 
 
+import com.wunamor.common.domain.ProductDTO;
+import com.wunamor.orderservice.api.ProductApi;
 import com.wunamor.orderservice.domain.OrderDetail;
-import com.wunamor.orderservice.domain.ProductDTO;
 import com.wunamor.orderservice.service.OrderDetailService;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;

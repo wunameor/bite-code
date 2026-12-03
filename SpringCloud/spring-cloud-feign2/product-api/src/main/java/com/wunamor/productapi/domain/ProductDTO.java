@@ -1,4 +1,4 @@
-package com.wunamor.orderservice.domain;
+package com.wunamor.productapi.domain;
 
 import com.fasterxml.jackson.annotation.JsonFormat;
 import lombok.Data;
