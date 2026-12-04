@@ -1,0 +1,38 @@
+server:
+  port: 10030
+
+spring:
+  application:
+    name: gateway
+  # nacos-config starter 要求显式声明 import，否则启动报 "No spring.config.import set"
+  config:
+    import: optional:nacos:${spring.application.name}.yaml
+  cloud:
+    nacos:
+      # 与 order-service / product-service 指向同一个 Nacos
+      server-addr: 127.0.0.1:8848
+      discovery:
+        server-addr: 127.0.0.1:8848
+      config:
+        server-addr: 127.0.0.1:8848
+        file-extension: yaml
+    # 需要按 Nacos 权重负载均衡时再加
+    loadbalancer:
+      nacos:
+        enabled: true
+    gateway:
+      server:
+        webmvc:
+          routes:
+            - id: order-service
+              uri: lb://order-service
+              predicates:
+                - Path=/order/**,/feign/**
+                - After=2026-12-04T19:37:17.723333900+08:00[Asia/Shanghai]
+    #                - Before=2026-12-04T19:37:17.723333900+08:00[Asia/Shanghai]
+              filters:
+                - AddRequestParameter=name, wunamor
+            - id: product-service
+              uri: lb://product-service
+              predicates:
+                - Path=/product/**
