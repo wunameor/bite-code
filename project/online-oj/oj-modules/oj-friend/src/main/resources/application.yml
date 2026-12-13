@@ -1,0 +1,26 @@
+server:
+  port: 8480
+
+spring:
+  application:
+    name: oj-friend
+  # Spring Cloud Alibaba 2025.x 不再支持 bootstrap.yml，
+  # 统一在这里用 spring.config.import 引入 Nacos 配置。
+  # optional: 拉不到该配置时不阻断启动；去掉 optional 则拉不到直接启动失败。
+  config:
+    import:
+      - optional:nacos:oj-common.yaml?group=DEFAULT_GROUP&refreshEnabled=true
+      - optional:nacos:oj-friend.yaml?group=DEFAULT_GROUP&refreshEnabled=true
+  cloud:
+    nacos:
+      # Nacos Server 地址，config 与 discovery 共用
+      server-addr: 127.0.0.1:8848
+      config:
+        group: DEFAULT_GROUP
+        # 本地未开启鉴权时可删除账号密码
+        username: nacos
+        password: nacos
+      discovery:
+        group: DEFAULT_GROUP
+        username: nacos
+        password: nacos
