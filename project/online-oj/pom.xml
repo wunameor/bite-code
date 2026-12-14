@@ -10,6 +10,7 @@
     <description>online-oj</description>
     <modules>
         <module>oj-modules</module>
+        <module>oj-common</module>
     </modules>
     <properties>
         <java.version>17</java.version>
@@ -19,6 +20,8 @@
         <spring-boot.version>3.5.16</spring-boot.version>
         <spring-cloud.version>2025.0.3</spring-cloud.version>
         <spring-cloud-alibaba.version>2025.0.0.0</spring-cloud-alibaba.version>
+        <mybatis-plus.version>3.5.5</mybatis-plus.version>
+        <oj-common-core.version>0.0.1-SNAPSHOT</oj-common-core.version>
     </properties>
     <dependencies>
         <dependency>
@@ -30,6 +33,11 @@
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-test</artifactId>
             <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.projectlombok</groupId>
+            <artifactId>lombok</artifactId>
+            <scope>annotationProcessor</scope>
         </dependency>
     </dependencies>
     <dependencyManagement>
