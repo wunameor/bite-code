@@ -13,7 +13,9 @@
     <packaging>pom</packaging>
     <modules>
         <module>oj-common-core</module>
+        <module>oj-common-web</module>
         <module>oj-common-swagger</module>
+        <module>oj-common-security</module>
     </modules>
 
     <properties>

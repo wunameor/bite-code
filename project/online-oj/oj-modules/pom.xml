@@ -54,5 +54,19 @@
             <artifactId>oj-common-swagger</artifactId>
             <version>${oj-common-swagger.version}</version>
         </dependency>
+
+        <!-- Web 公共能力：引入后各服务自动注册全局异常处理器 -->
+        <dependency>
+            <groupId>com.wunamor</groupId>
+            <artifactId>oj-common-web</artifactId>
+            <version>${oj-common-web.version}</version>
+        </dependency>
+
+        <!-- 安全能力：密码哈希，后续再加 JWT、登录拦截 -->
+        <dependency>
+            <groupId>com.wunamor</groupId>
+            <artifactId>oj-common-security</artifactId>
+            <version>${oj-common-security.version}</version>
+        </dependency>
     </dependencies>
 </project>
