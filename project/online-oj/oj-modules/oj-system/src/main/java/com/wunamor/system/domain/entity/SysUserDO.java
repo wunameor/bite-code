@@ -1,10 +1,9 @@
 package com.wunamor.system.domain.entity;
 
-import com.baomidou.mybatisplus.annotation.IdType;
 import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
-import com.wunamor.common.core.domain.entity.BaseDO;
+import com.wunamor.common.core.domain.BaseDO;
 import java.io.Serializable;
 import lombok.Data;
 

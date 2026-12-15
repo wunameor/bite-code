@@ -10,6 +10,12 @@ spring:
     username: ojtest
     password: "123456"
     driver-class-name: com.mysql.cj.jdbc.Driver
+    hikari:
+      minimum-idle: 5 # 最⼩空闲连接数
+      maximum-pool-size: 20 # 最⼤连接数
+      idle-timeout: 30000 # 空闲连接存活时间（毫秒）
+      connection-timeout: 30000 # 连接超时时间（毫秒）
+
   # Spring Cloud Alibaba 2025.x 不再支持 bootstrap.yml，
   # 统一在这里用 spring.config.import 引入 Nacos 配置。
   # optional: 拉不到该配置时不阻断启动；去掉 optional 则拉不到直接启动失败。

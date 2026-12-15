@@ -47,5 +47,12 @@
             <artifactId>oj-common-core</artifactId>
             <version>${oj-common-core.version}</version>
         </dependency>
+
+        <!-- 接口文档：引入后各服务自动提供 /swagger-ui/index.html -->
+        <dependency>
+            <groupId>com.wunamor</groupId>
+            <artifactId>oj-common-swagger</artifactId>
+            <version>${oj-common-swagger.version}</version>
+        </dependency>
     </dependencies>
 </project>

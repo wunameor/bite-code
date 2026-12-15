@@ -1,4 +1,4 @@
-package com.wunamor.common.core.domain.entity;
+package com.wunamor.common.core.domain;
 
 import lombok.Getter;
 import lombok.Setter;
