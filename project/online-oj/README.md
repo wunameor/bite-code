@@ -98,6 +98,7 @@ Windows 下启动服务时需要加 JVM 参数：
 ```text
 oj-common.yaml       所有服务都 import：日志、Jackson、优雅停机等
 oj-datasource.yaml   只有引入 JDBC 依赖的服务 import：数据源 + MyBatis-Plus
+oj-redis.yaml        只有引入 oj-common-redis 的服务 import：Redis 连接配置
 oj-system.yaml       oj-system 专属
 oj-judge.yaml        oj-judge 专属
 oj-job.yaml          oj-job 专属
@@ -111,6 +112,7 @@ oj-gateway.yaml      网关路由表，只有 oj-gateway import
 
 - `oj-common.yaml` 只放所有服务都需要、值又完全相同的配置，不要放 `spring.datasource`。
 - `oj-datasource.yaml` 只给 `pom.xml` 里有 `mybatis-plus-spring-boot3-starter` 和 `mysql-connector-j` 的服务 import。没有 JDBC 依赖的服务即使 import 也不生效，反而容易误判。
+- `oj-redis.yaml` 只给引入 `oj-common-redis` 的服务 import，不要放进 `oj-common.yaml`；连接地址和密码只在 Nacos 维护，不进仓库。
 - `spring.application.name`、`server.port` 永远留在各服务本地 `application.yml`，不要进共享配置，否则会互相覆盖。
 
 `spring.config.import` 中后导入的配置优先级更高，所以顺序固定为：
@@ -121,10 +123,11 @@ spring:
     import:
       - optional:nacos:oj-common.yaml?group=DEFAULT_GROUP&refreshEnabled=true
       - optional:nacos:oj-datasource.yaml?group=DEFAULT_GROUP&refreshEnabled=false
+      - optional:nacos:oj-redis.yaml?group=DEFAULT_GROUP&refreshEnabled=false
       - optional:nacos:oj-system.yaml?group=DEFAULT_GROUP&refreshEnabled=true
 ```
 
-数据源用 `refreshEnabled=false`，因为 `DataSource` 是单例 bean，Nacos 改完不会重建连接池，必须重启服务才生效。
+数据源和 Redis 都用 `refreshEnabled=false`，因为 `DataSource`、`LettuceConnectionFactory` 都是单例 bean，Nacos 改完不会重建连接，必须重启服务才生效。
 
 新增需要数据库的服务时，除了加这两行 import，还要在它自己的 `pom.xml` 里加 `mybatis-plus-spring-boot3-starter` 和 `mysql-connector-j`。
 
@@ -158,6 +161,87 @@ Mapper XML 放在 `src/main/resources` 下与包名一致的目录（如 `resour
 
 - `${LOG_PATH:-logs/app}` 来自 Boot 把 `logging.file.path` 映射成的系统属性。
 - `${ROOT_LEVEL:-INFO}` 来自 `logging.level.root`。**必须带 `:-INFO` 兜底**，因为 logback 的 `<root level>` 遇到非法值会静默降级成 DEBUG，没解析出来会直接刷满 debug 日志。
+
+## Redis 本地环境
+
+Redis 只做缓存，容器不挂数据卷，容器重建后数据清空。
+
+```powershell
+docker run -d --name oj-redis -p 6379:6379 --restart unless-stopped redis:7.4-alpine redis-server --requirepass <redis-password> --maxmemory 256mb --maxmemory-policy allkeys-lru
+```
+
+镜像用 `redis:7.4-alpine`，实际版本是 Redis 7.4.x（实测 `7.4.12`），不是课件里的 7.1。`<redis-password>` 自己替换，并和 Nacos 的 `oj-redis.yaml` 保持一致，不要把真实密码写进仓库。
+
+自检：
+
+```powershell
+docker exec oj-redis redis-server --version
+docker exec oj-redis redis-cli -a <redis-password> ping
+```
+
+期望返回 `PONG`。Docker 重启后，如果三个容器都已创建：
+
+```powershell
+docker start oj-mysql oj-nacos oj-redis
+```
+
+### Redis 公共配置
+
+配置放在 Nacos 的 `oj-redis.yaml`，命名空间 `biteoj`，分组 `DEFAULT_GROUP`：
+
+```yaml
+spring:
+  data:
+    redis:
+      host: 127.0.0.1
+      port: 6379
+      password: "<redis-password>"
+      database: 0
+      timeout: 3s
+      connect-timeout: 3s
+```
+
+- Spring Boot 3 的前缀是 `spring.data.redis`，旧教程的 `spring.redis` 不会绑定。
+- 没有引入 `commons-pool2`，所以不配置 `lettuce.pool.*`。
+- 只有引入 `oj-common-redis` 的服务才 import 它，并且用 `refreshEnabled=false`。连接地址和密码只放 Nacos，不要提交到仓库。
+- 目前 `oj-common-redis` 已封装好，但还没有业务服务接入；后续网关限流属于 WebFlux，应使用 `spring-boot-starter-data-redis-reactive`，不要复用这个阻塞式模块。
+
+## Redis 封装（oj-common-redis）
+
+模块已注册到 `oj-common`，依赖 `spring-boot-starter-data-redis` 和 `fastjson2 2.0.43`。实现按课程方案：**一个 `OjRedisService` 集中放所有方法**，类内用注释按 key、String/对象、List、Hash 分段，不拆分类，也不使用 `value()` / `hash()` 这种门面。
+
+服务引入后直接注入 `OjRedisService`，不需要自己配置序列化：
+
+```java
+@Autowired
+private OjRedisService redisService;
+
+redisService.setCacheObject("oj:system:user:1", user, 30L, TimeUnit.SECONDS);
+User cached = redisService.getCacheObject("oj:system:user:1", User.class);
+redisService.setCacheMapValue("oj:system:user:1:profile", "nickname", "张三");
+```
+
+自动配置由 `AutoConfiguration.imports` 注册 `RedisConfig` 和 `OjRedisService`：
+
+- `JsonRedisSerializer<T>`：基于 Fastjson2 的 `JSON.toJSONString` / `JSON.parseObject` 实现，值以 JSON 字符串存储。
+- `RedisConfig`：使用 `@AutoConfigureBefore(RedisAutoConfiguration.class)` 排在 Boot 的 Redis 自动配置之前；`redisTemplate` 的 key/hashKey 用 `StringRedisSerializer`，value/hashValue 用 `JsonRedisSerializer(Object.class)`。
+- `OjRedisService`：标 `@Component`，注入 `RedisTemplate<String, Object>`，方法内部直接调用 `opsForValue()`、`opsForList()`、`opsForHash()`。
+
+| 分块 | 主要方法 | 说明 |
+| --- | --- | --- |
+| key | `hasKey`、`expire(key, timeout)`、`expire(key, timeout, unit)`、`deleteObject` | 存在性、过期时间（默认秒）、删除 |
+| String/对象 | `setCacheObject`、`setCacheObject(..., timeout, timeUnit)`、`getCacheObject(key, clazz)` | 缓存普通值或实体，支持带过期时间写入 |
+| List | `getListSize`、`getCacheListByRange`、`rightPushAll`、`leftPushForList`、`removeForList` | 长度、范围读取、右侧批量入队、左侧单条入队、删除一次指定元素 |
+| Hash | `getCacheMapValue`、`getMultiCacheMapValue`、`setCacheMapValue`、`setCacheMap`、`deleteCacheMapValue` | 单字段/多字段读取、单字段/整个 Map 写入、删除字段 |
+
+使用注意：
+
+- 业务 key 统一写成 `oj:{服务}:{业务}:{id}`，封装层不自动加前缀。
+- `getCacheObject`、`getCacheMapValue` 在 key 或字段不存在时返回 `null`；`getCacheListByRange` 在范围为空时返回 `null`。
+- `getMultiCacheMapValue` 按传入的 Hash 字段顺序返回结果；缺失字段对应位置为 `null`。
+- `removeForList` 只删除一个匹配元素；`deleteCacheMapValue` 返回实际删除的字段数；`setCacheMap` 传入 null 不做操作。
+- 缓存对象使用 Fastjson2 序列化，实体需要可被 Fastjson2 正常读写（保留无参构造和 getter/setter）。
+- key/hashKey 存的是字符串原文，value/hashValue 存的是 JSON 文本，不含 Jackson 的 `@class` 类型字段。
 
 ## 网关（oj-gateway）
 

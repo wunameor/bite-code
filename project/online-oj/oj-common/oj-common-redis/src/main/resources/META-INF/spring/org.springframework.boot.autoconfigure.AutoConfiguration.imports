@@ -1,0 +1,2 @@
+com.wunamor.common.redis.config.RedisConfig
+com.wunamor.common.redis.service.OjRedisService

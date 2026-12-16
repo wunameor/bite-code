@@ -28,6 +28,7 @@
         <oj-common-web.version>0.0.1-SNAPSHOT</oj-common-web.version>
         <oj-common-security.version>0.0.1-SNAPSHOT</oj-common-security.version>
         <oj-common-swagger.version>0.0.1-SNAPSHOT</oj-common-swagger.version>
+        <oj-common-redis.version>0.0.1-SNAPSHOT</oj-common-redis.version>
     </properties>
     <dependencies>
         <dependency>
