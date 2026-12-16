@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- 公共日志模板见 oj-common-core 的 logback-oj.xml，这里只负责引入 -->
+<configuration>
+    <include resource="logback-oj.xml"/>
+</configuration>

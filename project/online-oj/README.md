@@ -102,6 +102,7 @@ oj-system.yaml       oj-system 专属
 oj-judge.yaml        oj-judge 专属
 oj-job.yaml          oj-job 专属
 oj-friend.yaml       oj-friend 专属
+oj-gateway.yaml      网关路由表，只有 oj-gateway import
 ```
 
 ### 配置拆分规则
@@ -133,13 +134,15 @@ Mapper XML 放在 `src/main/resources` 下与包名一致的目录（如 `resour
 
 ### 日志配置
 
-日志模板只有一份，放在 `oj-common-web` 的 `src/main/resources/logback-oj.xml`，各服务通过自己的 `logback-spring.xml` 引入：
+日志模板只有一份，放在 `oj-common-core` 的 `src/main/resources/logback-oj.xml`，各服务通过自己的 `logback-spring.xml` 引入：
 
 ```xml
 <configuration>
     <include resource="logback-oj.xml"/>
 </configuration>
 ```
+
+模板放在 `oj-common-core` 而不是 `oj-common-web`，是因为网关也必须用它，而网关不能引 `oj-common-web`（见下面的网关章节）。`oj-common-web` 依赖 `oj-common-core`，所以 MVC 服务不用额外加依赖。
 
 模板可以不动，日常调整都走配置：
 
@@ -155,6 +158,96 @@ Mapper XML 放在 `src/main/resources` 下与包名一致的目录（如 `resour
 
 - `${LOG_PATH:-logs/app}` 来自 Boot 把 `logging.file.path` 映射成的系统属性。
 - `${ROOT_LEVEL:-INFO}` 来自 `logging.level.root`。**必须带 `:-INFO` 兜底**，因为 logback 的 `<root level>` 遇到非法值会静默降级成 DEBUG，没解析出来会直接刷满 debug 日志。
+
+## 网关（oj-gateway）
+
+网关端口 `8000`。`8080` 是 Nacos 控制台，不要占用。
+
+本地 `application.yml` 只留端口、服务名和 Nacos 连接信息：
+
+```yaml
+server:
+  port: 8000
+
+spring:
+  application:
+    name: oj-gateway
+  config:
+    import:
+      - optional:nacos:oj-common.yaml?group=DEFAULT_GROUP&refreshEnabled=true
+      - nacos:oj-gateway.yaml?group=DEFAULT_GROUP&refreshEnabled=true
+  cloud:
+    nacos:
+      server-addr: 127.0.0.1:8848
+      config:
+        namespace: biteoj
+        group: DEFAULT_GROUP
+        file-extension: yaml
+      discovery:
+        namespace: biteoj
+        group: DEFAULT_GROUP
+```
+
+`oj-gateway.yaml` 故意**不加 `optional:`**：路由只在 Nacos 里，配置丢了宁可启动失败，也不要启动成功然后所有请求 404。
+
+路由全部在 Nacos 的 `oj-gateway.yaml`：
+
+```yaml
+spring:
+  cloud:
+    gateway:
+      server:
+        webflux:
+          routes:
+            - id: oj-system
+              uri: lb://oj-system
+              predicates:
+                - Path=/system/**
+              filters:
+                - StripPrefix=1
+            - id: oj-judge
+              uri: lb://oj-judge
+              predicates:
+                - Path=/judge/**
+              filters:
+                - StripPrefix=1
+            - id: oj-job
+              uri: lb://oj-job
+              predicates:
+                - Path=/job/**
+              filters:
+                - StripPrefix=1
+            - id: oj-friend
+              uri: lb://oj-friend
+              predicates:
+                - Path=/friend/**
+              filters:
+                - StripPrefix=1
+```
+
+| 网关入口 | 转发到 | 目标服务收到 |
+| --- | --- | --- |
+| `POST /system/sysuser/login` | `lb://oj-system` | `/sysuser/login` |
+| `GET /judge/**` | `lb://oj-judge` | 去掉 `/judge` 后的路径 |
+| `GET /job/**` | `lb://oj-job` | 去掉 `/job` 后的路径 |
+| `GET /friend/**` | `lb://oj-friend` | 去掉 `/friend` 后的路径 |
+
+`StripPrefix=1` 去掉路径第一段。`oj-system` 的 controller 是 `@RequestMapping("/sysuser")`，所以必须剥掉 `/system`，否则 404。
+
+几个容易踩的坑：
+
+- 配置前缀必须是 **`spring.cloud.gateway.server.webflux.routes`**。Gateway 4.3.5（Spring Cloud 2025.0.3）里 `GatewayProperties` 的前缀已经是这个了；课件和旧文档写的 `spring.cloud.gateway.routes` 只是靠「属性改名监听」兼容，**启动能读到，但 Nacos 里改完不会热更新**——日志会打 `configuration keys that have been renamed`，`RefreshEventListener` 报的差异键也是老键名，绑定器匹配不到就不重建路由。实测换成新键名后，新增/删除路由 2 秒内生效。
+- `spring-cloud-starter-alibaba-nacos-discovery` 里的 `spring-cloud-loadbalancer` 是 `<optional>true</optional>`，不会传递。用 `lb://` 就必须显式加 `spring-cloud-starter-loadbalancer`。
+- 网关**不能**依赖 `spring-boot-starter-web`，也**不能**依赖 `oj-common-web`。网关是 WebFlux，classpath 上同时有 MVC 会让 Boot 判定成 Servlet 应用，网关直接失效。
+- 网关里的统一异常处理不能复用 `oj-common-web` 的 `@RestControllerAdvice`，要单独实现 `ErrorWebExceptionHandler`（尚未实现）。
+- 路由指向的服务没启动时返回 `503`，不是 `404`。`404` 表示前缀没匹配上，`503` 表示路由匹配了但 `lb://` 找不到实例，两者能区分是路由配错还是服务没起。
+
+启动后的自检：
+
+```powershell
+curl.exe -i -X POST -d "userName=probe&password=x" http://127.0.0.1:8000/system/sysuser/login
+curl.exe -i -X POST -d "userName=probe&password=x" http://127.0.0.1:8000/sysuser/login   # 期望 404
+```
 
 ## 在 IDEA 中导入
 

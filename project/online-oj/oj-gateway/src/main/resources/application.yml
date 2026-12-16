@@ -1,0 +1,28 @@
+server:
+  port: 8000
+
+spring:
+  application:
+    name: oj-gateway
+
+  # Spring Cloud Alibaba 2025.x 不再支持 bootstrap.yml，
+  # 统一在这里用 spring.config.import 引入 Nacos 配置。
+  # 网关不连数据库，所以不 import oj-datasource.yaml。
+  # oj-gateway.yaml 故意不加 optional：路由只存在于 Nacos，
+  # 拉不到时直接启动失败，比启动成功但所有请求 404 更好排查。
+  config:
+    import:
+      - optional:nacos:oj-common.yaml?group=DEFAULT_GROUP&refreshEnabled=true
+      - nacos:oj-gateway.yaml?group=DEFAULT_GROUP&refreshEnabled=true
+  cloud:
+    nacos:
+      # Nacos Server 地址，config 与 discovery 共用
+      server-addr: 127.0.0.1:8848
+      config:
+        namespace: biteoj
+        group: DEFAULT_GROUP
+        file-extension: yaml
+      discovery:
+        # 必须和被代理的服务在同一个命名空间，否则 lb:// 找不到实例
+        namespace: biteoj
+        group: DEFAULT_GROUP
