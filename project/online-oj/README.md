@@ -131,6 +131,31 @@ Mapper XML 放在 `src/main/resources` 下与包名一致的目录（如 `resour
 
 `oj-datasource.yaml` 里有数据库账号密码，**只放在 Nacos 里，不要提交到仓库**。换机器或重建 Nacos 后，在控制台按上面的结构重新建一份即可。
 
+### 日志配置
+
+日志模板只有一份，放在 `oj-common-web` 的 `src/main/resources/logback-oj.xml`，各服务通过自己的 `logback-spring.xml` 引入：
+
+```xml
+<configuration>
+    <include resource="logback-oj.xml"/>
+</configuration>
+```
+
+模板可以不动，日常调整都走配置：
+
+| 想改什么 | 改哪里 |
+| --- | --- |
+| 日志目录 | `logging.file.path`，默认 `logs/${spring.application.name}` |
+| 日志级别 | `logging.level.root` / `logging.level.com.wunamor` |
+| 日志格式、分几个文件 | 改模板，需要重新打包 |
+
+模板曾用名 `logback.xml` 已删除。旧的写法用 `LevelFilter` 精确匹配级别，导致 WARN 只进控制台、不落任何文件；现在 `info.log` 用 `ThresholdFilter` 记 INFO 及以上，`error.log` 只记 ERROR。
+
+两个占位符需要注意：
+
+- `${LOG_PATH:-logs/app}` 来自 Boot 把 `logging.file.path` 映射成的系统属性。
+- `${ROOT_LEVEL:-INFO}` 来自 `logging.level.root`。**必须带 `:-INFO` 兜底**，因为 logback 的 `<root level>` 遇到非法值会静默降级成 DEBUG，没解析出来会直接刷满 debug 日志。
+
 ## 在 IDEA 中导入
 
 只导入本项目，不要打开 `bite-code` 根目录（会把其他学习目录一起索引进来）：
