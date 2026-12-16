@@ -16,11 +16,9 @@ spring:
       # Nacos Server 地址，config 与 discovery 共用
       server-addr: 127.0.0.1:8848
       config:
+        namespace: biteoj
         group: DEFAULT_GROUP
-        # 本地未开启鉴权时可删除账号密码
-        username: nacos
-        password: nacos
+        file-extension: yaml
       discovery:
+        namespace: biteoj
         group: DEFAULT_GROUP
-        username: nacos
-        password: nacos

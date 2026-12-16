@@ -40,6 +40,97 @@ git sparse-checkout disable
 git sparse-checkout list
 ```
 
+## Nacos 本地环境
+
+Nacos Server 使用 `3.0.3`，外置 MySQL 存储。服务端版本必须和 SCA 2025.0.0.0 管理的 `nacos-client 3.0.3` 对齐，不能用课件里的 `2.2.3`。
+
+| 项目 | 值 |
+| --- | --- |
+| 镜像 | `nacos/nacos-server:v3.0.3` |
+| 数据库 | `bitoj_nacos_local` |
+| 命名空间 | `biteoj` |
+| 控制台 | `http://127.0.0.1:8080` |
+| 端口 | `8848` / `9848` / `9849` / `8080` |
+
+初始化数据库：
+
+```powershell
+docker cp deploy/nacos-mysql.sql oj-mysql:/tmp/nacos-mysql.sql
+docker exec -it oj-mysql mysql -uroot -p
+```
+
+在 MySQL 中执行：
+
+```sql
+source /tmp/nacos-mysql.sql;
+create user if not exists 'nacos'@'%' identified by 'nacos';
+grant all privileges on bitoj_nacos_local.* to 'nacos'@'%';
+flush privileges;
+```
+
+注意：`deploy/nacos-mysql.sql` 是 Nacos 3.0.3 的 schema，不要换成 2.x 的 `mysql-schema.sql`，两者的表结构不兼容。
+
+启动 Nacos：
+
+```powershell
+$token = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes('nacos-local-dev-secret-key-0123456789'))
+docker run -d --name oj-nacos -p 8848:8848 -p 9848:9848 -p 9849:9849 -p 8080:8080 -e MODE=standalone -e JVM_XMS=256m -e JVM_XMX=256m -e SPRING_DATASOURCE_PLATFORM=mysql -e MYSQL_SERVICE_HOST=host.docker.internal -e MYSQL_SERVICE_PORT=3306 -e MYSQL_SERVICE_DB_NAME=bitoj_nacos_local -e MYSQL_SERVICE_USER=nacos -e MYSQL_SERVICE_PASSWORD=nacos -e MYSQL_SERVICE_DB_PARAM="characterEncoding=utf8&connectTimeout=1000&socketTimeout=3000&autoReconnect=true&useUnicode=true&useSSL=false&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true" -e NACOS_AUTH_ENABLE=false -e NACOS_AUTH_CONSOLE_ENABLE=false -e NACOS_AUTH_ADMIN_ENABLE=false -e NACOS_AUTH_TOKEN=$token -e NACOS_AUTH_IDENTITY_KEY=nacos -e NACOS_AUTH_IDENTITY_VALUE=nacos nacos/nacos-server:v3.0.3
+```
+
+本地为了免登录，关闭了控制台和 Admin API 鉴权；如果以后要开启鉴权，去掉 `NACOS_AUTH_*` 这几个开关，并初始化 `nacos` 管理员密码。
+
+Docker 重启后，重新启动两个容器：
+
+```powershell
+docker start oj-mysql oj-nacos
+```
+
+Windows 下启动服务时需要加 JVM 参数：
+
+```text
+-Dfile.encoding=UTF-8 -Dsun.jnu.encoding=UTF-8
+```
+
+否则 Nacos 配置里只要有中文，`SnakeYAML` 就可能报 `MalformedInputException`。IDEA 里在 `Run/Debug Configurations -> VM options` 中加上即可；命令行启动时放在 `-cp` 前面。
+
+配置数据放在 `biteoj` 命名空间、`DEFAULT_GROUP` 组下：
+
+```text
+oj-common.yaml       所有服务都 import：日志、Jackson、优雅停机等
+oj-datasource.yaml   只有引入 JDBC 依赖的服务 import：数据源 + MyBatis-Plus
+oj-system.yaml       oj-system 专属
+oj-judge.yaml        oj-judge 专属
+oj-job.yaml          oj-job 专属
+oj-friend.yaml       oj-friend 专属
+```
+
+### 配置拆分规则
+
+判断标准是「谁真的需要」：
+
+- `oj-common.yaml` 只放所有服务都需要、值又完全相同的配置，不要放 `spring.datasource`。
+- `oj-datasource.yaml` 只给 `pom.xml` 里有 `mybatis-plus-spring-boot3-starter` 和 `mysql-connector-j` 的服务 import。没有 JDBC 依赖的服务即使 import 也不生效，反而容易误判。
+- `spring.application.name`、`server.port` 永远留在各服务本地 `application.yml`，不要进共享配置，否则会互相覆盖。
+
+`spring.config.import` 中后导入的配置优先级更高，所以顺序固定为：
+
+```yaml
+spring:
+  config:
+    import:
+      - optional:nacos:oj-common.yaml?group=DEFAULT_GROUP&refreshEnabled=true
+      - optional:nacos:oj-datasource.yaml?group=DEFAULT_GROUP&refreshEnabled=false
+      - optional:nacos:oj-system.yaml?group=DEFAULT_GROUP&refreshEnabled=true
+```
+
+数据源用 `refreshEnabled=false`，因为 `DataSource` 是单例 bean，Nacos 改完不会重建连接池，必须重启服务才生效。
+
+新增需要数据库的服务时，除了加这两行 import，还要在它自己的 `pom.xml` 里加 `mybatis-plus-spring-boot3-starter` 和 `mysql-connector-j`。
+
+Mapper XML 放在 `src/main/resources` 下与包名一致的目录（如 `resources/com/wunamor/system/mapper/SysUserMapper.xml`），由 `oj-datasource.yaml` 里的 `mybatis-plus.mapper-locations` 扫描。
+
+`oj-datasource.yaml` 里有数据库账号密码，**只放在 Nacos 里，不要提交到仓库**。换机器或重建 Nacos 后，在控制台按上面的结构重新建一份即可。
+
 ## 在 IDEA 中导入
 
 只导入本项目，不要打开 `bite-code` 根目录（会把其他学习目录一起索引进来）：

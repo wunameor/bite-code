@@ -4,38 +4,25 @@ server:
 spring:
   application:
     name: oj-system
-  datasource:
-    # 改为 true 可以防止每一次重启本地电脑后都需要先登录一下 MySQL 才能使用，不过在生产环境上不建议使用这个
-    url: jdbc:mysql://127.0.0.1:3306/mycnblog?characterEncoding=utf8&useSSL=true
-    username: ojtest
-    password: "123456"
-    driver-class-name: com.mysql.cj.jdbc.Driver
-    hikari:
-      minimum-idle: 5 # 最⼩空闲连接数
-      maximum-pool-size: 20 # 最⼤连接数
-      idle-timeout: 30000 # 空闲连接存活时间（毫秒）
-      connection-timeout: 30000 # 连接超时时间（毫秒）
 
   # Spring Cloud Alibaba 2025.x 不再支持 bootstrap.yml，
   # 统一在这里用 spring.config.import 引入 Nacos 配置。
   # optional: 拉不到该配置时不阻断启动；去掉 optional 则拉不到直接启动失败。
+  # 后导入的配置优先级更高，所以服务专属配置放在最后。
   config:
     import:
       - optional:nacos:oj-common.yaml?group=DEFAULT_GROUP&refreshEnabled=true
+      # 数据源不支持运行时热更新，改完需要重启服务，所以 refreshEnabled=false
+      - optional:nacos:oj-datasource.yaml?group=DEFAULT_GROUP&refreshEnabled=false
       - optional:nacos:oj-system.yaml?group=DEFAULT_GROUP&refreshEnabled=true
   cloud:
     nacos:
       # Nacos Server 地址，config 与 discovery 共用
-
       server-addr: 127.0.0.1:8848
       config:
-        enabled: false
+        namespace: biteoj
         group: DEFAULT_GROUP
-        # 本地未开启鉴权时可删除账号密码
-        username: nacos
-        password: nacos
+        file-extension: yaml
       discovery:
-        enabled: false
+        namespace: biteoj
         group: DEFAULT_GROUP
-        username: nacos
-        password: nacos
