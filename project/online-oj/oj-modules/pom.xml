@@ -62,11 +62,11 @@
             <version>${oj-common-web.version}</version>
         </dependency>
 
-        <!-- 安全能力：密码哈希，后续再加 JWT、登录拦截 -->
+        <!-- 安全能力：JWT 内核 + Servlet 登录拦截；是否生效由 security.enabled 控制 -->
         <dependency>
             <groupId>com.wunamor</groupId>
-            <artifactId>oj-common-security</artifactId>
-            <version>${oj-common-security.version}</version>
+            <artifactId>oj-common-security-web</artifactId>
+            <version>${oj-common-security-web.version}</version>
         </dependency>
     </dependencies>
 </project>

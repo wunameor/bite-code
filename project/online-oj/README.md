@@ -99,6 +99,7 @@ Windows 下启动服务时需要加 JVM 参数：
 oj-common.yaml       所有服务都 import：日志、Jackson、优雅停机等
 oj-datasource.yaml   只有引入 JDBC 依赖的服务 import：数据源 + MyBatis-Plus
 oj-redis.yaml        只有引入 oj-common-redis 的服务 import：Redis 连接配置
+oj-security.yaml     启用鉴权的服务 import：JWT 密钥、有效期、鉴权白名单
 oj-system.yaml       oj-system 专属
 oj-judge.yaml        oj-judge 专属
 oj-job.yaml          oj-job 专属
@@ -113,6 +114,7 @@ oj-gateway.yaml      网关路由表，只有 oj-gateway import
 - `oj-common.yaml` 只放所有服务都需要、值又完全相同的配置，不要放 `spring.datasource`。
 - `oj-datasource.yaml` 只给 `pom.xml` 里有 `mybatis-plus-spring-boot3-starter` 和 `mysql-connector-j` 的服务 import。没有 JDBC 依赖的服务即使 import 也不生效，反而容易误判。
 - `oj-redis.yaml` 只给引入 `oj-common-redis` 的服务 import，不要放进 `oj-common.yaml`；连接地址和密码只在 Nacos 维护，不进仓库。
+- `oj-security.yaml` 只给启用鉴权的服务 import，且必须同时配置 `security.enabled: true`；未配置的模块只带依赖，不注册拦截器。`jwt.secret` 只在 Nacos 维护，不进仓库。
 - `spring.application.name`、`server.port` 永远留在各服务本地 `application.yml`，不要进共享配置，否则会互相覆盖。
 
 `spring.config.import` 中后导入的配置优先级更高，所以顺序固定为：
@@ -124,6 +126,7 @@ spring:
       - optional:nacos:oj-common.yaml?group=DEFAULT_GROUP&refreshEnabled=true
       - optional:nacos:oj-datasource.yaml?group=DEFAULT_GROUP&refreshEnabled=false
       - optional:nacos:oj-redis.yaml?group=DEFAULT_GROUP&refreshEnabled=false
+      - optional:nacos:oj-security.yaml?group=DEFAULT_GROUP&refreshEnabled=true
       - optional:nacos:oj-system.yaml?group=DEFAULT_GROUP&refreshEnabled=true
 ```
 
@@ -204,7 +207,7 @@ spring:
 - Spring Boot 3 的前缀是 `spring.data.redis`，旧教程的 `spring.redis` 不会绑定。
 - 没有引入 `commons-pool2`，所以不配置 `lettuce.pool.*`。
 - 只有引入 `oj-common-redis` 的服务才 import 它，并且用 `refreshEnabled=false`。连接地址和密码只放 Nacos，不要提交到仓库。
-- 目前 `oj-common-redis` 已封装好，但还没有业务服务接入；后续网关限流属于 WebFlux，应使用 `spring-boot-starter-data-redis-reactive`，不要复用这个阻塞式模块。
+- 网关限流等 WebFlux 场景应使用 `spring-boot-starter-data-redis-reactive`，不要复用这个阻塞式模块；业务服务目前通过 `oj-common-security-web` 使用它保存登录态。
 
 ## Redis 封装（oj-common-redis）
 
@@ -242,6 +245,61 @@ redisService.setCacheMapValue("oj:system:user:1:profile", "nickname", "张三");
 - `removeForList` 只删除一个匹配元素；`deleteCacheMapValue` 返回实际删除的字段数；`setCacheMap` 传入 null 不做操作。
 - 缓存对象使用 Fastjson2 序列化，实体需要可被 Fastjson2 正常读写（保留无参构造和 getter/setter）。
 - key/hashKey 存的是字符串原文，value/hashValue 存的是 JSON 文本，不含 Jackson 的 `@class` 类型字段。
+
+## 安全认证（阶段一）
+
+安全模块拆成两块：
+
+| 模块 | 内容 | 说明 |
+| --- | --- | --- |
+| `oj-common-security` | JWT、BCrypt、`LoginUser`、`UserIdentity`、`JwtProperties`、`IgnoreWhiteProperties` | 纯内核，无 Servlet 依赖；以后网关鉴权也只能引这个模块 |
+| `oj-common-security-web` | `TokenService`、`AuthInterceptor`、`@RequireIdentity`、`LoginUserContext` | Servlet 专用，依赖 `oj-common-redis` |
+
+`oj-common-security-web` 的拦截器默认不启用。只有配置了 `security.enabled: true` 才注册 `TokenService`、拦截器和 MVC 配置器。`oj-friend`、`oj-judge`、`oj-job` 目前只引入依赖，没有 import `oj-security.yaml`，也不会拦截现有接口。
+
+Nacos 新增 `oj-security.yaml`（命名空间 `biteoj`、分组 `DEFAULT_GROUP`）：
+
+```yaml
+jwt:
+  secret: "<至少 32 个字符的随机密钥>"
+  expire-minutes: 720
+
+security:
+  enabled: true
+  ignore:
+    whites:
+      - /**/login
+      - /**/test/**
+      - /error
+      - /actuator/**
+      - /v3/api-docs/**
+      - /**/v3/api-docs/**
+      - /swagger-ui/**
+      - /**/swagger-ui/**
+      - /webjars/**
+```
+
+`jwt.secret` 只放本地 Nacos，不要提交到仓库。
+
+当前 `oj-system` 提供：
+
+- `POST /sysuser/login`：JSON 请求体 `{"userName":"admin","password":"..."}`，校验管理员状态和 BCrypt 密码后签发 JWT。
+- `GET /sysuser/me`：需要 `Authorization: Bearer <token>`，返回当前登录管理员信息。
+
+登录流程：JWT 只携带 `user_key`、`user_id`、`user_name`、`identity`，不设置 `exp`；完整 `LoginUser` 存在 Redis `login_tokens:{userKey}`，TTL 为 `jwt.expire-minutes`，每次通过拦截器自动续期。删除该 key 即可强制下线。
+
+未登录、令牌无效或身份不符统一返回 HTTP 200 和业务码 `3001`：
+
+```json
+{
+  "code": 3001,
+  "msg": "令牌不能为空"
+}
+```
+
+管理员和普通用户后续共用同一套 `TokenService`，接口用 `@RequireIdentity(UserIdentity.ADMIN)` 或 `ORDINARY` 标注所需身份。网关鉴权、普通用户登录、`oj-judge`、`oj-job` 鉴权尚未实现。
+
+本地验证前先启动 `oj-redis`、`oj-mysql`、`oj-nacos`，并在 `tb_sys_user` 插入一条管理员记录（`password` 存 BCrypt 哈希，不要提交到仓库）。
 
 ## 网关（oj-gateway）
 
@@ -329,8 +387,8 @@ spring:
 启动后的自检：
 
 ```powershell
-curl.exe -i -X POST -d "userName=probe&password=x" http://127.0.0.1:8000/system/sysuser/login
-curl.exe -i -X POST -d "userName=probe&password=x" http://127.0.0.1:8000/sysuser/login   # 期望 404
+curl.exe -i -X POST -H "Content-Type: application/json" -d '{\"userName\":\"probe\",\"password\":\"x\"}' http://127.0.0.1:8000/system/sysuser/login
+curl.exe -i -X POST -H "Content-Type: application/json" -d '{\"userName\":\"probe\",\"password\":\"x\"}' http://127.0.0.1:8000/sysuser/login   # 期望 404
 ```
 
 ## 在 IDEA 中导入

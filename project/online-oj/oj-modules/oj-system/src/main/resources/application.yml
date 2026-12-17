@@ -14,6 +14,10 @@ spring:
       - optional:nacos:oj-common.yaml?group=DEFAULT_GROUP&refreshEnabled=true
       # 数据源不支持运行时热更新，改完需要重启服务，所以 refreshEnabled=false
       - optional:nacos:oj-datasource.yaml?group=DEFAULT_GROUP&refreshEnabled=false
+      # 登录态缓存连接，Redis 配置改动后重启生效
+      - optional:nacos:oj-redis.yaml?group=DEFAULT_GROUP&refreshEnabled=false
+      # JWT 密钥、有效期和鉴权白名单
+      - optional:nacos:oj-security.yaml?group=DEFAULT_GROUP&refreshEnabled=true
       - optional:nacos:oj-system.yaml?group=DEFAULT_GROUP&refreshEnabled=true
   cloud:
     nacos:
